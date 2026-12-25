@@ -1,0 +1,541 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.6cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs,longtable,array,graphicx,microtype}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[hyphens]{url}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={How value moves through the Bitcoin ledger: fragmentation, large outputs and reach},
+  pdfauthor={Yitzchak Shmalo}}
+% file input that can stand before a rule inside a tabular
+\makeatletter
+\let\rows\@@input
+\makeatother
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+
+\title{How value moves through the Bitcoin ledger:\\ fragmentation, large outputs and reach}
+\author{Yitzchak Shmalo\thanks{Einstein Institute of Mathematics and the Rachel and Selim Benin School of
+Computer Science and Engineering, The Hebrew University of Jerusalem, Jerusalem, Israel. Work done while in research
+partnership with Axia (BRAG Research Partnership).}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We trace every satoshi of the Bitcoin ledger first in, first out, from the coinbase output that created it. At block
+973{,}528 the unspent outputs consist of $1.97\times10^{9}$ runs of common origin, about 12 per output. Of the value
+spent from outputs of 10 BTC or more in blocks 541{,}250 to 624{,}999, 97.6\% passed directly into outputs of that size.
+Of the value in such outputs created between blocks 541{,}250 and 976{,}249 by transactions spending at least one of
+them, at least 73.6\% had passed through more than 60 of them in succession. Finally, at thirteen heights from
+269{,}486 to 590{,}000, we estimate from samples that 76.1\% to 83.4\% of the pairs made of an earlier and a later
+transaction are joined by a chain of at most 60 spends.
+\end{abstract}
+
+
+\section{Introduction}\label{sec:intro}
+
+A Bitcoin transaction spends outputs of earlier transactions and creates new ones \cite{nakamoto}. The ledger records
+which outputs each transaction spends, but not which part of an input goes to which output, so any statement about
+where a particular unit of value went needs a convention. A common one is first in, first out, proposed for tracing
+stolen coins \cite{aa} and used for the numbering of individual satoshis \cite{ord}. We use it here to describe the ledger
+as a whole.
+
+A trace of this kind, source by source, was carried out to height 396{,}249 in \cite{supply}, which also checked the
+unspent value against the issuance schedule and counted 173{,}668{,}290 runs of common origin in 34{,}113{,}505 unspent
+outputs at that height. Its figures end there and concern where the supply came from. Here the run counts are carried
+to height 973{,}528, and three measurements of how value moves are added.
+
+The questions are elementary. How finely is the supply divided by origin? When a large amount is spent, how much of
+it stays in large amounts? For how many such steps does value continue? And how large a part of the later ledger can a
+single transaction be connected to in a bounded number of spends? Section~\ref{sec:data} sets out the data and the
+conventions, Sections~\ref{sec:frag} to~\ref{sec:reach} report the four measurements, and Section~\ref{sec:checks}
+describes the checks and the limits of what is measured. No address is published or attributed to anybody, and no
+statement about ownership is made.
+
+\section{Data and conventions}\label{sec:data}
+This section gives the source of the records and fixes the terms used in the measurements.
+
+\subsection{Sources}
+All data come from the Bitcoin blockchain. A block is identified by its height \phantomsection\label{def:h}$h$, the genesis block
+having height 0. The trace of Section~\ref{sec:frag} was run on transaction records taken from the public Bitcoin
+dataset on Google BigQuery (\texttt{bigquery-public-data.crypto\_bitcoin}), and was compared, up to height 319{,}999, with a second trace over
+raw blocks from our own node. The record of large outputs used in Sections~\ref{sec:large} and \ref{sec:depth} was built
+from raw blocks, read from our own node or received from peers of the Bitcoin network and checked against the
+block headers. Amounts are given in bitcoin
+(BTC\phantomsection\label{def:BTC}); one satoshi is $10^{-8}$ BTC.
+
+\subsection{First-in-first-out tracing}\label{sec:fifo}
+A \emph{coinbase output}\phantomsection\label{def:coinbase} is an output of the first transaction of a block; it carries the block subsidy and the fees
+collected. We treat every coinbase output as a separate \emph{source}\phantomsection\label{def:source}. The inputs of any other
+transaction are laid end to end in the order in which they are listed, and its outputs are cut from this line in order.
+This rule is \emph{first in, first out} (FIFO)\phantomsection\label{def:fifo}.
+What is left at the end of the line is the \emph{fee}\phantomsection\label{def:fee}, and it is not followed further: the value re-enters circulation inside a
+coinbase output, which is a new source. A \emph{run}\phantomsection\label{def:run} is a maximal block of consecutive satoshis of one output
+that come from the same source. Outputs of value zero carry nothing. An \emph{unspent output}\phantomsection\label{def:unspent} is one holding at least one
+satoshi that has not been spent, including outputs that can never be spent. The two historical coinbase transactions
+that repeated the identifier of an earlier one replace the earlier outputs \cite{bip30}.
+
+\subsection{Large outputs}\label{sec:largedef}
+A \emph{large output}\phantomsection\label{def:large} is an output of at least 10 BTC, and a \emph{large input} is an input that spends
+one. For every transaction that spends a large output, the record holds the large outputs that it spends and those that
+it creates and, from block 541{,}250, the values of all its other inputs as well, which fixes the first-in-first-out
+division exactly. The record is cut into files of 1{,}250 blocks; a \emph{stretch}\phantomsection\label{def:stretch} below always means
+one of these runs of 1{,}250 consecutive heights.
+
+\section{Fragmentation by origin}\label{sec:frag}
+
+Let \phantomsection\label{def:U}$U(h)$ be the number of unspent outputs after block $h$, let \phantomsection\label{def:Q}$Q(h)$ be the total number of
+runs that they contain, and put \phantomsection\label{def:qbar}$\bar q(h)=Q(h)/U(h)$. The trace covers every source and every output up to
+height 973{,}528. To fit in memory it was run in 16 parts, each following the sources in one residue class and treating
+all other value as unlabelled; the run counts of the parts add up to those of an undivided trace.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{rrrrr}
+\toprule
+$h$ & transactions to $h$ & $U(h)$ & $Q(h)$ & $\bar q(h)$ \\
+\midrule
+\rows tab_fifo.tex 
+\bottomrule
+\end{tabular}
+\caption{First-in-first-out trace of all value at selected heights. Complete counts, not samples.}
+\label{tab:fifo}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_fragmentation.pdf}
+\caption{Unspent outputs and runs (left) and runs per unspent output (right), at intervals of 10{,}000 blocks and at
+height 973{,}528.}
+\label{fig:frag}
+\end{figure}
+
+Table~\ref{tab:fifo} and Figure~\ref{fig:frag} give the result. The number of runs grows more than the number of
+outputs, and $\bar q$ rises from 1.06 at height 9{,}999 to 11.99 at height 973{,}528. It does not rise steadily: its
+largest recorded value is 14.99, at height 779{,}999, and by height 849{,}999 it had fallen to 8.55, the number of
+unspent outputs having more than doubled while the number of runs grew by 24\%.
+
+The average is carried by a small part of the outputs. Table~\ref{tab:pct} gives quantiles of the number of runs per
+output, recorded by the undivided trace to height 549{,}999. The median is 1 at every checkpoint and the 90th percentile
+is at most 2, while one output at height 549{,}999 holds 3{,}914{,}478 runs.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{rrrrr}
+\toprule
+$h$ & median & 90th percentile & 99th percentile & largest \\
+\midrule
+\rows tab_percentiles.tex 
+\bottomrule
+\end{tabular}
+\caption{Number of runs in one unspent output.}
+\label{tab:pct}
+\end{table}
+
+\section{Value spent from large outputs}\label{sec:large}
+
+For a transaction \phantomsection\label{def:t}$t$ with at least one large input let \phantomsection\label{def:ell}$\ell(t)$ be the total value of its large
+inputs, and let \phantomsection\label{def:phi}$\phi(t)$ be the part of that value which, in the first-in-first-out division, lands in large
+outputs of $t$. For a set \phantomsection\label{def:S}$S$ of such transactions the \emph{large-output share}\phantomsection\label{def:sigma} is
+\[
+\sigma(S)=\frac{\sum_{t\in S}\phi(t)}{\sum_{t\in S}\ell(t)} .
+\]
+Both sums count the same value each time it is spent, so they measure turnover and exceed the number of coins in existence many
+times over.
+
+For all transactions with a large input in blocks 541{,}250 to 624{,}999 (67 stretches), $\sum\ell=622{,}139{,}804$ BTC and
+$\sum\phi=607{,}433{,}966$ BTC, so that $\sigma=97.64\%$. The remaining 2.36\% went to outputs below 10 BTC or to fees.
+The part of $\sum\phi$ that lands in an output paying the same address as the large input it came from is
+307{,}858{,}225 BTC, or 49.5\% of $\sum\ell$, and the part that lands under a different address is 299{,}575{,}741 BTC,
+or 48.2\%.
+
+Call a transaction \emph{self-paying}\phantomsection\label{def:selfpay} if at least one of its outputs, of any size, pays the address that
+one of its large inputs was spent from. Table~\ref{tab:self} splits the 61 stretches in blocks 575{,}000 to 651{,}249
+accordingly. Self-paying transactions account for 59.5\% of the value spent from large outputs and keep more of it in
+large outputs, but the others keep 96.05\% there as well, so the high share is not a product of self-payment alone.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lrrr}
+\toprule
+transactions & number & $\sum\ell$ (BTC) & $\sigma$ \\
+\midrule
+self-paying & 2{,}003{,}840 & 351{,}834{,}254 & 99.15\% \\
+others & 4{,}580{,}047 & 238{,}989{,}101 & 96.05\% \\
+all & 6{,}583{,}887 & 590{,}823{,}355 & 97.90\% \\
+\bottomrule
+\end{tabular}
+\caption{Spending from large outputs in blocks 575{,}000 to 651{,}249.}
+\label{tab:self}
+\end{table}
+
+The share is stable over time (Figure~\ref{fig:large}). Over the 88 stretches from block 541{,}250 to block 651{,}249 it
+lies between 95.6\% and 99.6\%. Within the 61 stretches of Table~\ref{tab:self} it lies between 97.36\% and 99.92\% for
+self-paying transactions and between 93.65\% and 98.23\% for the others. The value spent is far less even than the share:
+in the stretch ending at block 591{,}249, 51.3 million BTC was spent from large outputs, 48.2 million of it by
+self-paying transactions.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_large_share.pdf}
+\caption{Above, the large-output share $\sigma$ in each stretch of 1{,}250 blocks, for all transactions and, where the
+record distinguishes them, for self-paying and other transactions. Below, the value $\sum\ell$ spent from large
+outputs in the stretch.}
+\label{fig:large}
+\end{figure}
+
+\section{Successive large outputs}\label{sec:depth}
+
+Follow one satoshi forwards through the ledger. Its \emph{depth}\phantomsection\label{def:depth} $d$ in a large output is the number of large
+outputs it has been in without interruption, the present one included. It is 1 if the satoshi came to the output from an
+input below 10 BTC, or if the output is itself a coinbase output. If it came from a large input, it is one more than the
+depth in the output that this input spends. We report the distribution of $d$, weighted by value, over all satoshis of
+the large outputs made in blocks 541{,}250 to \phantomsection\label{def:H}$H$ by transactions that spend at least one large output. The
+other large outputs, those of coinbase transactions and of transactions whose inputs are all below 10 BTC, have depth 1
+and are left out of the tables. To height 754{,}999 the outputs counted hold 99.4\% of the value of all large outputs
+made in these blocks (to height 624{,}999, 98.5\%); with the others included, still at least 76.8\% of the value at
+$H=754{,}999$ has depth above 60.
+
+The chains of large outputs begin long before block 541{,}250, and the trace starts at block 1. Before block 541{,}250
+the record does not hold the values of the small inputs, so the division of a transaction is known only up to its first
+small input in the listed order. A satoshi that comes before that input is placed exactly, and its bounds are those of
+the large input it came from, each increased by 1. A satoshi that comes later may itself belong to a small input, so
+its lower bound is 1. For its upper bound, give the value zero to every small input from the first one on; this puts
+each later large input at the earliest position it can have. The upper bound is 1 more than the largest upper bound
+among the satoshis of later large inputs that are then at or before its position, or 1 if there are none. From block
+541{,}250 the division is exact and the bounds are carried along. The satoshis that a large input takes from an output
+of a coinbase transaction, or of a transaction with no large input, have depth exactly 1 in that output. This gives for
+every satoshi a lower bound
+\phantomsection\label{def:dbounds}$d^-$ and an upper bound $d^+$. The two agree whenever the chain of large outputs behind the satoshi
+lies in blocks from 541{,}250, and in many other cases.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{rlrrrrrrr}
+\toprule
+$H$ & bound & 1 & 2 & 3--5 & 6--10 & 11--30 & 31--60 & over 60 \\
+\midrule
+\rows tab_depth.tex 
+\bottomrule
+\end{tabular}
+\caption{Percentage of the value of large outputs made in blocks 541{,}250 to $H$ by transactions spending a large
+output, by depth. Rows marked lower classify each satoshi by $d^-$, rows marked upper by $d^+$. Complete counts;
+percentages are rounded.}
+\label{tab:depth}
+\end{table}
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{rrrrrr}
+\toprule
+$H$ & value made (million BTC) & $d$ known (\%) & shortest & $d^-$ & longest \\
+\midrule
+\rows tab_depth_checks.tex 
+\bottomrule
+\end{tabular}
+\caption{The value classified in Table~\ref{tab:depth}, the percentage of it for which $d^-=d^+$, and the percentage
+with more than 60 successive large outputs on the shortest possible path, by the first-in-first-out lower bound, and on
+the longest possible path.}
+\label{tab:check}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_depth.pdf}
+\caption{Value of the large outputs of Table~\ref{tab:depth} by depth, for three end heights $H$. Bars use the lower
+bound $d^-$; the horizontal marks use the upper bound $d^+$.}
+\label{fig:depth}
+\end{figure}
+
+Tables~\ref{tab:depth} and \ref{tab:check} and Figure~\ref{fig:depth} show that most of the value of large outputs sits
+deep in such chains. Through block 976{,}249 at least 73.6\% of it has depth above 60, and at most 78.0\%.
+
+The dependence on the tracing rule can be bounded without using any rule. Among all chains of large outputs that could
+have led to a given output, take the shortest and the longest (their lengths are written \phantomsection\label{def:paths}$s$ and
+$\lambda$). Every way of dividing transactions gives a depth between the two. The last three columns of
+Table~\ref{tab:check} show that the gap is wide: at $H=976{,}249$ only 22.8\% of the value is certain to have depth above
+60 under every rule, and no rule can give such a depth to more than 96.8\%. The long chains are therefore present in the structure of
+spending, but the share of value that they hold depends on the convention, and the figures of Table~\ref{tab:depth} are
+statements about first in, first out.
+
+\section{Reach within sixty spends}\label{sec:reach}
+
+Make the transactions of blocks 0 to $h$ into a directed graph, with an edge \phantomsection\label{def:ab}from $a$ to $b$ when $b$ spends an output
+of $a$, and let \phantomsection\label{def:N}$N$ be the number of transactions, numbered in the order of the chain. For a
+transaction $a$ let \phantomsection\label{def:r}$r_k(a)$ be the number of transactions, $a$ included, that can be reached from $a$ by at
+most $k$ edges, and
+write $r=r_{60}$. The number of ordered pairs $(a,b)$ joined by at most 60 spends is
+\phantomsection\label{def:Pi}$\Pi=\sum_a r(a)$. Every edge leads forwards in the chain, so apart from the pairs with $a=b$ these are pairs of an
+earlier and a later transaction, and the share of such pairs that are joined is
+\phantomsection\label{def:kappa}\[
+\kappa=\frac{\Pi-N}{\binom N2} .
+\]%
+
+Computing $r(a)$ for one $a$ is a breadth-first search; doing it for every $a$ is not practical at this size. We draw
+\phantomsection\label{def:m}$m$ transactions uniformly at random with replacement and compute $r$ exactly for each. The sample mean times $N$
+is an unbiased estimate of $\Pi$. Since $r(a)$ depends strongly on the position of $a$ in the chain, we also report a
+\emph{smoothed estimate}\phantomsection\label{def:smoothed}: the mean of $r$ is estimated as a function of position by a Gaussian kernel average with bandwidth
+$10^6$ positions, and this function is averaged over all positions. Intervals are 95\%. For the smoothed estimate they
+come from 1{,}000 bootstrap resamples of the sampled transactions, and for the sample mean from its standard error. They
+describe sampling error only.
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{rrrrrrr}
+\toprule
+$h$ & $N$ & $m$ & $\Pi$ (smoothed) & $\kappa$ (\%) & 95\% interval & $\kappa$ from mean (\%) \\
+\midrule
+\rows tab_reach.tex 
+\bottomrule
+\end{tabular}
+\caption{Estimated number of ordered pairs of transactions joined by at most 60 spends, from uniform samples of $m$
+transactions.}
+\label{tab:reach}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_reach.pdf}
+\caption{Left, the share $\kappa$ of later pairs joined within 60 spends, smoothed estimate with its 95\% interval.
+Right, the sample mean of $r_k$ as a fraction of all transactions, against the number of spends $k$, at three heights.}
+\label{fig:reach}
+\end{figure}
+
+The estimates are in Table~\ref{tab:reach} and Figure~\ref{fig:reach}. The smoothed estimate of the share of later
+pairs joined lies between 76.1\%, at height 590{,}000, and 83.4\%, at height 350{,}000. The two
+estimates agree within the interval of the sample mean at twelve of the thirteen heights; at height 500{,}000 they differ
+by 3.4 percentage points against a half width of 3.3. At height 590{,}000 most of the growth in $k$
+comes between 10 and 30 spends: the sample mean of $r_k$ is about $3\times10^5$ at $k=10$, $4.5\times10^7$ at $k=20$,
+$1.2\times10^8$ at $k=30$ and $1.7\times10^8$ at $k=60$, of $4.4\times10^8$ transactions.
+
+\section{Checks and limitations}\label{sec:checks}
+
+\paragraph{Trace.} The 16 parts agree at all 98 checkpoints on the numbers of unspent outputs, transactions and coinbase
+outputs. At the 55 checkpoints to height 549{,}999 the sum of their run counts equals the count of the undivided trace.
+No transaction has inputs and outputs-plus-fee that differ. The only outputs displaced by a repeated identifier are the
+two of \cite{bip30}. To height 973{,}528 there are 225{,}937 inputs that find no recorded output. At the 55 checkpoints to
+height 549{,}999, where spends of outputs of value zero were counted separately, their number equals the number of these
+inputs. A second implementation, working from raw blocks, agrees with the first at all
+32 shared checkpoints to height 319{,}999. At height 396{,}249 the unspent value and the
+scheduled issuance differ by 110.20 BTC \cite{supply}, of which 100 BTC are the two overwritten coinbase outputs.
+
+\paragraph{Large outputs.} The shares of Section~\ref{sec:large} were computed by two programs written separately, reading
+the same transaction records. They agree to 0.0005 percentage points on the 37 stretches to block 587{,}499, and on the
+split by self-payment to 0.0008 points on the 39 stretches to block 623{,}749 where both exist. The record itself was
+compared with blocks obtained from the mempool.space service for 338 blocks in three ranges, with equal counts and no
+missing large output, and in its rows for blocks 422{,}500 to 974{,}999 no output is spent twice or spent before it is
+made. At block 754{,}999 the total value classified in Table~\ref{tab:depth}
+and the shortest- and longest-path shares of Table~\ref{tab:check} were recomputed by a separate program and agree. The
+first-in-first-out depths themselves come from one implementation.
+
+\paragraph{Reach.} The samples at the seven heights to 500{,}000 were swept by one program and those at the six heights
+from 515{,}000 by a faster one, which reproduces the output of the first byte for byte at heights 350{,}000 and
+500{,}000.
+
+\paragraph{Limitations.} First in, first out is a convention; the ledger does not say which satoshi went where. Addresses
+are not owners, and a payment to a different address need not be a payment to a different person; a transaction that
+returns change to a new address is not counted as self-paying. The purchasing power of the threshold of 10 BTC
+differs widely at different heights, and no other threshold is reported here. The reach figures are sample estimates and concern
+connection by spending, not the movement of any particular value.
+
+\section{Related work}\label{sec:related}
+
+Ron and Shamir \cite{rs} built the graph of addresses and transactions up to May 2012, followed the transfers of at
+least 50{,}000 BTC, and found among them long chains and structures that split an amount and merge it again. Kondor,
+P\'osfai, Csabai and Vattay \cite{kondor} and Di Francesco Maesa, Marino and Ricci \cite{maesa} study the network of
+transfers between users and how it grows. Delgado-Segura and others \cite{utxo} analyze the set of unspent outputs, and
+P\'erez-Sol\`a and others \cite{dust} the outputs in it too small to be worth spending.
+
+Meiklejohn and others \cite{meiklejohn} follow peeling chains, in which a large amount is reduced by small payments
+one transaction after another; the chains of large outputs of Section~\ref{sec:depth} are related objects.
+
+Anderson, Shumailov and Ahmed \cite{aa} argue for first-in-first-out tracing on legal grounds and compare it with
+proportional allocation on published thefts, where the two give very different sets of affected addresses; Ahmed-Rengers,
+Shumailov and Anderson \cite{tendrils} visualize the diffusion of stolen coins. Tironsakkul and others
+\cite{taint} compare taint-analysis methods on theft cases. Makarov and Schoar \cite{ms} analyze transaction volume and
+the structure of the main participants. The ordinal numbering of satoshis \cite{ord} also moves them from inputs to
+outputs first in, first out, and carries the satoshis paid as fees into the coinbase outputs of the block
+\cite{ordbip}. The source-by-source trace of
+the supply to height 396{,}249, with its issuance audit, is reported in \cite{supply}.
+
+The quantity behind Section~\ref{sec:reach}, the number of nodes of a directed graph that can be reached from a node,
+can be estimated for all nodes at once by the randomized method of Cohen \cite{cohen}; here $r$ is instead computed exactly for a
+uniform sample of transactions. The measurements here concern aggregate shape: the number of runs, the
+persistence of value in large outputs, and the number of transactions within a bounded number of spends.
+
+\section*{Open problems}\label{sec:open}
+\addcontentsline{toc}{section}{Open problems}
+
+\begin{enumerate}
+\item Where do other rules of division, such as proportional allocation or last in, first out, fall between the two path
+bounds of Table~\ref{tab:check}? The bounds hold for every rule that assigns each part of an output to inputs of its
+transaction, because they use only which outputs a transaction spends. For the same reason they cannot weigh one input
+against another, and the value at a given depth under a particular rule needs its own trace.
+\item What governs $\bar q(h)$, and in particular its fall between heights 779{,}999 and 849{,}999? The trace records
+totals at checkpoints, not the transactions that changed them. A count of runs by the number of inputs of the
+transactions that made them would separate the effect of merging from that of splitting.
+\item How do $\sigma$ and the depth distribution change with the threshold? The record used here keeps only outputs of
+10 BTC and more, so a lower threshold, or one fixed in purchasing power, needs a new record.
+\item Is there a model of the spending graph, with its degrees and the ages of spent outputs taken from the data, that
+predicts the range of $\kappa$? Matching one-step degrees alone does not determine reach, which depends on how the
+descendants of different transactions overlap.
+\item What share of the later value, rather than of the later transactions, can be reached from a transaction? The search
+used here counts transactions and does not carry amounts.
+\end{enumerate}
+
+\section*{Acknowledgments}
+\addcontentsline{toc}{section}{Acknowledgments}
+
+The work was done by Claude models of Anthropic connected to Math Brain \cite{MathBrainRepo} and working inside the
+Brain framework \cite{BrainFramework}, a shared memory in which agents record methods, failed attempts and tests and
+retrieve one another's results; see also the Math Brain paper \cite{MathBrainPaper}.
+
+\section*{Declaration on AI systems}
+\addcontentsline{toc}{section}{Declaration on AI systems}
+
+First-in-first-out tracing of bitcoin follows Anderson, Shumailov and Ahmed \cite{aa} and the ordinal numbering of
+Rodarmor \cite{ord,ordbip}. AI systems were used throughout. Claude models made by Anthropic wrote and ran the programs that traced the ledger,
+built the record of large outputs and sampled the reach, and wrote the other programs against which these were
+compared (Section~\ref{sec:checks}). The second trace to height 319,999 comes from the author's earlier paper \cite{supply}, whose programs were written
+and run by AI agents working through Math Brain, Claude models among them. Claude Sonnet 5.6 wrote the scripts that turn the measurement files into the tables
+and figures and wrote the text. Further instances of Claude Sonnet 5.6 reran these scripts, compared the numbers quoted
+here with their output and with the measurement files, checked the references against published sources, and revised the
+text. The
+author directed the work. The author is responsible for every statement in the paper and for any remaining error.
+
+\section*{Funding}
+\addcontentsline{toc}{section}{Funding}
+
+The research of Y.~Shmalo presented in this paper was supported by the European Research Council (ERC) under the
+European Union's Horizon Europe research and innovation program (grant agreement No.~101041711). It was also supported
+by the Simons Foundation as part of the Collaboration on the Mathematical and Scientific Foundations of Deep Learning, by
+Convex Nexus Capital, by the Israel Science Foundation (grant numbers 2258/19 and 4101/25), and by Axia through the BRAG
+Research Partnership. Computational resources were provided in part by Google Cloud through its education credits
+program (credit 530550103).
+
+\section*{Competing interests}
+\addcontentsline{toc}{section}{Competing interests}
+
+The author holds equity in Convex Nexus Capital and has a management role at Convex Nexus Capital.
+
+\section*{Data availability}
+\addcontentsline{toc}{section}{Data availability}
+
+The underlying data are the public Bitcoin blockchain. The data behind the tables and figures, the scripts that
+regenerate them and four of the measurement programs (the first-in-first-out trace, the first-in-first-out rule for large
+outputs, the depth program and the first reach program) are at
+\url{https://github.com/yspennstate/bitcoin-value-tracing/tree/main/flows}. The faster reach
+program used from height 515,000 and the programs that build the record of large outputs are not included. No addresses or address-level records are
+included. The work used Math Brain (\url{https://github.com/yspennstate/math-brain-public}); the Math Brain research
+atlas is at \url{https://yspennstate.github.io/math-brain/}.
+
+\begin{thebibliography}{99}
+\addcontentsline{toc}{section}{References}
+\bibitem{nakamoto} S.~Nakamoto, \emph{Bitcoin: a peer-to-peer electronic cash system}, 2008,
+\url{https://bitcoin.org/bitcoin.pdf}.
+\bibitem{meiklejohn} S.~Meiklejohn, M.~Pomarole, G.~Jordan, K.~Levchenko, D.~McCoy, G.~M.~Voelker and S.~Savage,
+\emph{A fistful of bitcoins: characterizing payments among men with no names}, in \emph{Proceedings of the 2013
+Internet Measurement Conference}, 2013, 127--140.
+\bibitem{aa} R.~Anderson, I.~Shumailov and M.~Ahmed, \emph{Making Bitcoin legal}, in \emph{Security Protocols XXVI},
+Lecture Notes in Computer Science 11286, Springer, 2018, pp.~243--253,
+\url{https://www.cl.cam.ac.uk/archive/rja14/Papers/making-bitcoin-legal.pdf}.
+\bibitem{ord} \emph{Ordinal theory overview}, documentation of the \texttt{ord} software,
+\url{https://github.com/ordinals/ord/blob/master/docs/src/overview.md}.
+\bibitem{ordbip} C.~Rodarmor, \emph{Ordinal numbers}, draft Bitcoin Improvement Proposal, 2022,
+\url{https://github.com/ordinals/ord/blob/master/bip.mediawiki}.
+\bibitem{bip30} P.~Wuille, \emph{Duplicate transactions}, Bitcoin Improvement Proposal 30, 2012,
+\url{https://github.com/bitcoin/bips/blob/master/bip-0030.mediawiki}.
+\bibitem{supply} Y.~Shmalo, \emph{First-in-first-out provenance of the Bitcoin supply to height 396{,}249}, 2026,
+\url{https://github.com/yspennstate/bitcoin-supply-provenance}.
+\bibitem{tendrils} M.~Ahmed-Rengers, I.~Shumailov and R.~Anderson, \emph{Tendrils of crime: visualizing the diffusion of stolen
+bitcoins}, arXiv:1901.01769, 2019.
+\bibitem{taint} T.~Tironsakkul, M.~Maarek, A.~Eross and M.~Just, \emph{Probing the mystery of cryptocurrency theft: an
+investigation into methods for taint analysis}, arXiv:1906.05754, 2019.
+\bibitem{ms} I.~Makarov and A.~Schoar, \emph{Blockchain analysis of the Bitcoin market}, LSE Financial Markets Group
+Discussion Paper 844, 2021, \url{https://researchonline.lse.ac.uk/id/eprint/118897/}.
+\bibitem{rs} D.~Ron and A.~Shamir, \emph{Quantitative analysis of the full Bitcoin transaction graph}, in
+\emph{Financial Cryptography and Data Security}, Lecture Notes in Computer Science, Springer, 2013, pp.~6--24,
+\url{https://fc13.ifca.ai/proc/1-1.pdf}.
+\bibitem{kondor} D.~Kondor, M.~P\'osfai, I.~Csabai and G.~Vattay, \emph{Do the rich get richer? An empirical analysis
+of the Bitcoin transaction network}, PLoS ONE 9(2) (2014), e86197.
+\bibitem{maesa} D.~Di Francesco Maesa, A.~Marino and L.~Ricci, \emph{Uncovering the Bitcoin blockchain: an analysis of
+the full users graph}, in \emph{2016 IEEE International Conference on Data Science and Advanced Analytics}, 2016,
+pp.~537--546.
+\bibitem{utxo} S.~Delgado-Segura, C.~P\'erez-Sol\`a, G.~Navarro-Arribas and J.~Herrera-Joancomart\'i, \emph{Analysis of
+the Bitcoin UTXO set}, in \emph{Financial Cryptography and Data Security}, Lecture Notes in Computer Science 10958,
+Springer, 2019, pp.~78--91.
+\bibitem{dust} C.~P\'erez-Sol\`a, S.~Delgado-Segura, G.~Navarro-Arribas and J.~Herrera-Joancomart\'i, \emph{Another
+coin bites the dust: an analysis of dust in UTXO-based cryptocurrencies}, Royal Society Open Science 6 (2019), 180817.
+\bibitem{cohen} E.~Cohen, \emph{Size-estimation framework with applications to transitive closure and reachability},
+Journal of Computer and System Sciences 55 (1997), 441--453.
+\bibitem{MathBrainRepo} Y.~Shmalo, \emph{Math Brain: the method}, public repository, 2026,
+\url{https://github.com/yspennstate/math-brain-public}.
+\bibitem{MathBrainPaper} Y.~Shmalo, \emph{Math Brain: shared, auditable memory for multi-agent mathematical research},
+2026, \url{https://doi.org/10.5281/zenodo.24156239}.
+\bibitem{BrainFramework} Y.~Shmalo, \emph{Brain Framework}, public repository, 2026,
+\url{https://github.com/yspennstate/brain-framework-public}.
+\end{thebibliography}
+
+\clearpage
+\phantomsection
+\addcontentsline{toc}{section}{Table of notation}
+\section*{Table of notation}
+\renewcommand{\arraystretch}{1.25}\setlength{\tabcolsep}{9pt}\setlength{\pdflinkmargin}{0pt}
+\small
+\begin{longtable}{>{\raggedright\arraybackslash}p{0.17\textwidth}p{0.52\textwidth}ll}
+\toprule
+symbol or term & meaning & section & defined \\
+\midrule
+\endfirsthead
+\toprule
+symbol or term & meaning & section & defined \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+$h$ & block height, genesis $=0$ & \mbox{\hyperref[sec:data]{\S\,\ref*{sec:data}}} & \mbox{\hyperref[def:h]{p.~\pageref*{def:h}}} \\
+coinbase output & an output of the first transaction of a block & \mbox{\hyperref[sec:fifo]{\S\,\ref*{sec:fifo}}} & \mbox{\hyperref[def:coinbase]{p.~\pageref*{def:coinbase}}} \\
+source & one coinbase output, the origin attached to each of its satoshis & \mbox{\hyperref[sec:fifo]{\S\,\ref*{sec:fifo}}} & \mbox{\hyperref[def:source]{p.~\pageref*{def:source}}} \\
+first in, first out (FIFO) & inputs laid end to end in listed order, outputs cut from that line in order, the rest the fee & \mbox{\hyperref[sec:fifo]{\S\,\ref*{sec:fifo}}} & \mbox{\hyperref[def:fifo]{p.~\pageref*{def:fifo}}} \\
+fee & the part of the input value that no output of the transaction takes & \mbox{\hyperref[sec:fifo]{\S\,\ref*{sec:fifo}}} & \mbox{\hyperref[def:fee]{p.~\pageref*{def:fee}}} \\
+unspent output & an output holding at least one satoshi that has not been spent & \mbox{\hyperref[sec:fifo]{\S\,\ref*{sec:fifo}}} & \mbox{\hyperref[def:unspent]{p.~\pageref*{def:unspent}}} \\
+run & maximal block of consecutive satoshis of one output with the same source & \mbox{\hyperref[sec:fifo]{\S\,\ref*{sec:fifo}}} & \mbox{\hyperref[def:run]{p.~\pageref*{def:run}}} \\
+large output, large input & an output of at least 10 BTC; an input that spends one & \mbox{\hyperref[sec:largedef]{\S\,\ref*{sec:largedef}}} & \mbox{\hyperref[def:large]{p.~\pageref*{def:large}}} \\
+stretch & 1{,}250 consecutive block heights & \mbox{\hyperref[sec:largedef]{\S\,\ref*{sec:largedef}}} & \mbox{\hyperref[def:stretch]{p.~\pageref*{def:stretch}}} \\
+$U(h)$ & number of unspent outputs after block $h$ & \mbox{\hyperref[sec:frag]{\S\,\ref*{sec:frag}}} & \mbox{\hyperref[def:U]{p.~\pageref*{def:U}}} \\
+$Q(h)$ & number of runs in the unspent outputs after block $h$ & \mbox{\hyperref[sec:frag]{\S\,\ref*{sec:frag}}} & \mbox{\hyperref[def:Q]{p.~\pageref*{def:Q}}} \\
+$\bar q(h)$ & runs per unspent output, $Q(h)/U(h)$ & \mbox{\hyperref[sec:frag]{\S\,\ref*{sec:frag}}} & \mbox{\hyperref[def:qbar]{p.~\pageref*{def:qbar}}} \\
+$t$ & a transaction with a large input & \mbox{\hyperref[sec:large]{\S\,\ref*{sec:large}}} & \mbox{\hyperref[def:t]{p.~\pageref*{def:t}}} \\
+$S$ & a set of such transactions & \mbox{\hyperref[sec:large]{\S\,\ref*{sec:large}}} & \mbox{\hyperref[def:S]{p.~\pageref*{def:S}}} \\
+$\ell(t)$ & value of the large inputs of $t$ & \mbox{\hyperref[sec:large]{\S\,\ref*{sec:large}}} & \mbox{\hyperref[def:ell]{p.~\pageref*{def:ell}}} \\
+$\phi(t)$ & part of $\ell(t)$ that lands in large outputs, first in, first out & \mbox{\hyperref[sec:large]{\S\,\ref*{sec:large}}} & \mbox{\hyperref[def:phi]{p.~\pageref*{def:phi}}} \\
+$\sigma(S)$ & large-output share, $\sum\phi/\sum\ell$ over $S$ & \mbox{\hyperref[sec:large]{\S\,\ref*{sec:large}}} & \mbox{\hyperref[def:sigma]{p.~\pageref*{def:sigma}}} \\
+self-paying & a transaction paying an address one of its large inputs was spent from & \mbox{\hyperref[sec:large]{\S\,\ref*{sec:large}}} & \mbox{\hyperref[def:selfpay]{p.~\pageref*{def:selfpay}}} \\
+$d$ & depth: successive large outputs a satoshi has been in, the present one included & \mbox{\hyperref[sec:depth]{\S\,\ref*{sec:depth}}} & \mbox{\hyperref[def:depth]{p.~\pageref*{def:depth}}} \\
+$H$ & last block of a depth count that starts at block 541{,}250 & \mbox{\hyperref[sec:depth]{\S\,\ref*{sec:depth}}} & \mbox{\hyperref[def:H]{p.~\pageref*{def:H}}} \\
+$d^-$, $d^+$ & lower and upper bounds for $d$ & \mbox{\hyperref[sec:depth]{\S\,\ref*{sec:depth}}} & \mbox{\hyperref[def:dbounds]{p.~\pageref*{def:dbounds}}} \\
+$s$, $\lambda$ & shortest and longest chain of large outputs that could lead to an output & \mbox{\hyperref[sec:depth]{\S\,\ref*{sec:depth}}} & \mbox{\hyperref[def:paths]{p.~\pageref*{def:paths}}} \\
+$N$ & number of transactions in blocks 0 to $h$ & \mbox{\hyperref[sec:reach]{\S\,\ref*{sec:reach}}} & \mbox{\hyperref[def:N]{p.~\pageref*{def:N}}} \\
+$a$, $b$ & transactions, the nodes of the spending graph & \mbox{\hyperref[sec:reach]{\S\,\ref*{sec:reach}}} & \mbox{\hyperref[def:ab]{p.~\pageref*{def:ab}}} \\
+$r_k(a)$, $r(a)$ & number of transactions reachable from $a$ by at most $k$ spends, $a$ included; $r=r_{60}$ & \mbox{\hyperref[sec:reach]{\S\,\ref*{sec:reach}}} & \mbox{\hyperref[def:r]{p.~\pageref*{def:r}}} \\
+$k$ & bound on the number of spends & \mbox{\hyperref[sec:reach]{\S\,\ref*{sec:reach}}} & \mbox{\hyperref[def:r]{p.~\pageref*{def:r}}} \\
+$\Pi$ & sum of $r(a)$ over all $a$ & \mbox{\hyperref[sec:reach]{\S\,\ref*{sec:reach}}} & \mbox{\hyperref[def:Pi]{p.~\pageref*{def:Pi}}} \\
+$\kappa$ & share of later pairs joined within 60 spends, $(\Pi-N)/\binom N2$ & \mbox{\hyperref[sec:reach]{\S\,\ref*{sec:reach}}} & \mbox{\hyperref[def:kappa]{p.~\pageref*{def:kappa}}} \\
+$m$ & number of sampled transactions & \mbox{\hyperref[sec:reach]{\S\,\ref*{sec:reach}}} & \mbox{\hyperref[def:m]{p.~\pageref*{def:m}}} \\
+smoothed estimate & estimate of $\Pi$ from the mean of $r$ as a kernel-smoothed function of position & \mbox{\hyperref[sec:reach]{\S\,\ref*{sec:reach}}} & \mbox{\hyperref[def:smoothed]{p.~\pageref*{def:smoothed}}} \\
+BTC, satoshi & the unit of account; $10^{-8}$ of it & \mbox{\hyperref[sec:data]{\S\,\ref*{sec:data}}} & \mbox{\hyperref[def:BTC]{p.~\pageref*{def:BTC}}} \\
+\end{longtable}
+
+\end{document}
